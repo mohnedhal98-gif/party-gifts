@@ -174,7 +174,7 @@
   let setOn = false;
 
   /* ---------- venue stock: show / hide / change the quantity of each toy per venue (saved in the orders script) ---------- */
-  let stkOn = false, stkV = "", stkQ = "", stkF = "all", stkN = 60, stkData = null;
+  let stkOn = false, stkV = "", stkQ = "", stkF = "all", stkN = 60, stkData = null; const pend = {};
   const BUFA = Math.max(0, Math.min(5, parseInt(C.safetyBuffer) || 0));
   const normL = e => e == null ? null : typeof e === "number" ? { q: e } : e;            // older limits were plain numbers
   function stkRow(id) {
@@ -232,10 +232,20 @@
     let tq; $("stkS").oninput = () => { clearTimeout(tq); tq = setTimeout(() => { stkQ = $("stkS").value.trim(); stkN = 60; drawStock(); const i = $("stkS"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
     $("stkClose").onclick = () => { setOn = false; stkOn = false; repOn = false; if ($("rep")) $("rep").textContent = "📊 Portal sales"; draw(); };
     if ($("stkMore")) $("stkMore").onclick = () => { stkN += 60; drawStock(); };
-    const save = async (id, set, msg) => {
-      try { const j = await api({ action: "limits", pin, venue: stkV, id, set }); stkData.limits = j.limits || {}; toast(msg); }
-      catch (e) { toast("⚠️ " + e.message); }
+    // change the screen straight away, then save in the background (several quick clicks are sent once)
+    const save = (id, set, msg) => {
+      const lim = stkData.limits[stkV] = stkData.limits[stkV] || {}, before = lim[id];
+      if (!set) delete lim[id];
+      else { let e = normL(lim[id]); e = Object.assign({}, e || {}); if ("q" in set) e.q = set.q; if ("h" in set) { if (set.h) e.h = true; else delete e.h; } lim[id] = e; }
       drawStock();
+      const key = stkV + "|" + id, v = stkV;
+      clearTimeout(pend[key]);
+      pend[key] = setTimeout(async () => {
+        delete pend[key];
+        const cur = (stkData.limits[v] || {})[id], body = cur == null ? null : Object.assign({ h: false }, cur.q != null ? { q: cur.q } : { q: null }, cur.h ? { h: true } : {});
+        try { await api({ action: "limits", pin, venue: v, id, set: body }); toast(msg); }
+        catch (e) { const l = stkData.limits[v]; if (before == null) delete l[id]; else l[id] = before; toast("⚠️ Not saved: " + e.message); if (stkOn && stkV === v) drawStock(); }
+      }, 500);
     };
     const qOf = id => stkRow(id).qty;
     L.querySelectorAll("[data-dec]").forEach(b => b.onclick = () => save(b.dataset.dec, { q: Math.max(0, qOf(b.dataset.dec) - 1) }, "Quantity saved ✓"));
