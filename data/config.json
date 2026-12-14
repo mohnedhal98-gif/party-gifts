@@ -39,5 +39,7 @@
   "logo": "images/logo.png",
   "safetyBuffer": 1,
   "logoLight": "images/logo-light.png",
-  "ordersApi": "https://script.google.com/macros/s/AKfycbyZXDumUPLwh6lCYw8ydZknDYLFh37UJRUU7qa0tN-aGduA_LWGn305mppIXQcw9LWL3Q/exec"
+  "ordersApi": "https://script.google.com/macros/s/AKfycbyZXDumUPLwh6lCYw8ydZknDYLFh37UJRUU7qa0tN-aGduA_LWGn305mppIXQcw9LWL3Q/exec",
+  "wrapRibbon": false,
+  "wrapCard": false
 }
