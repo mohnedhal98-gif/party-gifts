@@ -164,7 +164,7 @@
     <div class="sec-h"><h2>Why families <em>love us</em></h2></div>
     <div class="why" style="grid-template-columns:repeat(3,1fr)">
       <div class="w"><div class="ic">🧸</div><b>400+ toys</b><span>From small surprises to big wow gifts</span></div>
-      <div class="w"><div class="ic">🎀</div><b>Free gift wrap</b><span>Paper, ribbon and a name card, ready for the party</span></div>
+      <div class="w"><div class="ic">🎀</div><b>Free gift wrap</b><span id="wrapTxt">Paper, ribbon and a name card, ready for the party</span></div>
       <div class="w"><div class="ic">📍</div><b>Right where you play</b><span>Inside WoW, Megapolis and KidzMondo</span></div>
     </div>
   </section>
@@ -194,6 +194,7 @@
 {
   const $ = id => document.getElementById(id);
   GX.load().then(({ config: C, products: ALL, stock: S }) => {
+    if (C.wrapRibbon === false || C.wrapCard === false) $("wrapTxt").textContent = C.wrapRibbon === false && C.wrapCard === false ? "Beautiful paper, wrapped and ready for the party" : C.wrapRibbon === false ? "Paper and a name card, ready for the party" : "Paper and ribbon, ready for the party";
     const LG = C.logoLight || C.logo;
     if (LG) { $("logo").innerHTML = `<img src="${LG}" alt="Gemini X">`; $("flogo").innerHTML = `<img src="${LG}" alt="Gemini X">`; }
     const P = ALL.filter(p => p.image);
