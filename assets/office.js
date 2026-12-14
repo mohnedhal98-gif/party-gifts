@@ -103,7 +103,7 @@
     $("app").innerHTML = `
       <div class="o-bar">
         ${role !== "admin" && mine.logo ? `<img class="o-vlogo" src="${esc(mine.logo)}" alt="">` : ""}<div class="o-title"><b>${role === "admin" ? "Admin portal" : esc(mine.retail || mine.name)}</b><span>${role === "admin" ? "All venues · Gemini X Toys" : "Back office · by Gemini X"}</span></div>
-        <div class="o-tools"><span class="o-upd" id="upd"></span><button class="tbtn" id="refresh">🔄 Refresh</button>${role === "admin" ? '<button class="tbtn" id="csv">⬇️ Export</button>' : ""}<button class="tbtn" id="logout">Log out</button></div>
+        <div class="o-tools"><span class="o-upd" id="upd"></span><button class="tbtn" id="refresh">🔄 Refresh</button>${role === "admin" ? '<button class="tbtn" id="csv">⬇️ Export</button><button class="tbtn" id="rep">📊 Portal sales</button>' : ""}<button class="tbtn" id="logout">Log out</button></div>
       </div>
       ${role === "admin" ? '<div class="o-stats" id="stats"></div>' : ""}
       <div class="o-filters">
@@ -115,6 +115,7 @@
     $("refresh").onclick = () => load();
     $("logout").onclick = () => { sessionStorage.removeItem("gx-pin-" + MODE); pin = ""; showLogin(); };
     if ($("csv")) $("csv").onclick = exportCsv;
+    if ($("rep")) $("rep").onclick = () => { repOn = !repOn; $("rep").textContent = repOn ? "← Back to orders" : "📊 Portal sales"; draw(); };
     if ($("vsel")) $("vsel").onchange = () => { vf = $("vsel").value; draw(); };
     $("search").oninput = () => { q = $("search").value.toLowerCase().trim(); draw(); };
     $("tabs").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; draw(); } };
@@ -122,8 +123,42 @@
     clearInterval(window.__gxPoll); window.__gxPoll = setInterval(() => load(true), 30000);
   }
 
+  /* ---------- monthly portal sales (collected orders), to check against the venue's sales report ---------- */
+  let repOn = false, repMonth = new Date().toISOString().slice(0, 7);
+  const saleDay = o => String(o.partyDate || "").slice(0, 10) || String(o.created || "").slice(0, 10);
+  function repRows() {
+    const m = {};
+    orders.filter(o => o.status === "collected" && saleDay(o).slice(0, 7) === repMonth && (!vf || o.venue === vf)).forEach(o => o.items.forEach(([id, n]) => {
+      const k = o.venue + "|" + id, p = byId[id] || { name: id, code: "", price: 0 };
+      m[k] = m[k] || { venue: venueOf(o.venue).retail || venueOf(o.venue).name, code: p.code || "", name: p.name, qty: 0, value: 0 };
+      m[k].qty += Number(n) || 0; m[k].value += (Number(n) || 0) * (Number(p.price) || 0);
+    }));
+    return Object.values(m).sort((a, b) => a.venue.localeCompare(b.venue) || b.qty - a.qty);
+  }
+  function drawReport() {
+    const R = repRows(), units = R.reduce((a, r) => a + r.qty, 0), val = R.reduce((a, r) => a + r.value, 0);
+    $("list").innerHTML = `<div class="o-card" style="padding:16px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Collected gifts in</b>
+        <input type="month" class="in-f" id="repM" value="${repMonth}" style="max-width:180px">
+        <button class="tbtn" id="repCsv">⬇️ Download</button>
+        <span style="margin-left:auto"><b>${units}</b> units · <b>${money(val)}</b></span></div>
+      <p style="opacity:.7;margin:8px 0">Only orders marked 🎉 Collected, by party date. Compare with the venue's monthly sales report.</p>
+      ${R.length ? `<div style="overflow:auto"><table style="width:100%;border-collapse:collapse">
+        <tr style="text-align:left"><th>Venue</th><th>Code</th><th>Toy</th><th style="text-align:right">Units</th><th style="text-align:right">Value</th></tr>
+        ${R.map(r => `<tr style="border-top:1px solid rgba(128,128,128,.25)"><td>${esc(r.venue)}</td><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td style="text-align:right">${r.qty}</td><td style="text-align:right">${money(r.value)}</td></tr>`).join("")}
+      </table></div>` : `<div class="o-empty">No collected gifts in this month.</div>`}</div>`;
+    $("repM").onchange = () => { repMonth = $("repM").value || repMonth; drawReport(); };
+    $("repCsv").onclick = () => {
+      const rows = [["Venue", "Code", "Toy", "Units", "Value"]].concat(R.map(r => [r.venue, r.code, r.name, r.qty, r.value]));
+      const csv = rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+      a.download = "portal-sales-" + repMonth + ".csv"; a.click();
+    };
+  }
+
   function draw() {
     if (!$("list")) return;
+    if (repOn) { if ($("stats")) drawStats(orders.filter(o => !vf || o.venue === vf)); return drawReport(); }
     let base = orders.filter(o => !vf || o.venue === vf);
     const cnt = f => base.filter(o => f === "all" ? true : f === "open" ? isOpen(o) : f === "unpaid" ? (isOpen(o) && o.paymentStatus !== "paid") : o.status === f).length;
     const tabs = [["open", "Open"], ["new", "🆕 New"], ["preparing", "🎀 Preparing"], ["ready", "✅ Ready"], ["unpaid", "💳 Not paid"], ["collected", "🎉 Collected"], ["cancelled", "Cancelled"], ["all", "All"]];

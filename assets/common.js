@@ -20,7 +20,15 @@ const GX = {
       fetch("data/products.json" + bust).then(r => r.json()),
       fetch("data/stock.json" + bust).then(r => r.ok ? r.json() : null).catch(() => null)
     ]);
-    return { config, products: products.filter(p => p.active !== false), stock: stock || { venues: {} } };
+    const st = stock || { venues: {} };
+    // take off units already ordered on the portal (not cancelled) since the last Odoo sales report
+    if (config.ordersApi && st.venues && location.pathname.indexOf("backoffice") < 0 && location.pathname.indexOf("admin") < 0) {
+      try {
+        const r = await fetch(config.ordersApi, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "reserved" }) }).then(x => x.json());
+        if (r && r.ok && r.venues) for (const v in r.venues) { const m = st.venues[v]; if (!m) continue; for (const id in r.venues[v]) m[id] = Math.max(0, (m[id] || 0) - r.venues[v][id]); }
+      } catch (e) {}
+    }
+    return { config, products: products.filter(p => p.active !== false), stock: st };
   },
   world(id) { return GX.WORLDS.find(w => w.id === id) || GX.WORLDS[GX.WORLDS.length - 1]; },
   money(n, cur) { return (cur || "QAR") + " " + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }); },
