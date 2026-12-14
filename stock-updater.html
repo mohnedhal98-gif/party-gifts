@@ -50,6 +50,9 @@
     <h2>What we found</h2>
     <div class="stats" id="stats"></div>
     <details style="margin-top:14px"><summary id="unSum"></summary><div class="scroll" style="margin-top:8px"><table id="unTable"></table></div></details>
+    <div style="margin-top:16px"><label style="font-weight:800">Venue sales entered in Odoo up to</label>
+      <input class="in-f" id="salesUntil" type="date" style="max-width:220px;display:block;margin-top:6px">
+      <p class="meta">The last day covered by the venues' monthly sales reports that you entered in Odoo. Portal orders after this day stay reserved.</p></div>
     <div class="btns" style="margin-top:16px">
       <button class="btn" id="publish">🚀 Publish to the portal</button>
       <button class="btn dark" id="download">⬇ Download stock.json</button>
@@ -84,6 +87,10 @@
   if (!cfg.token) $("ghBox").open = true;
 
   let config;
+  fetch("data/stock.json?v=" + Date.now()).then(r => r.json()).then(s => {
+    const d = s.salesUntil ? new Date(new Date(s.salesUntil).getTime() + 3 * 36e5) : new Date(new Date().getFullYear(), new Date().getMonth(), 0, 12);
+    if (!$("salesUntil").value) $("salesUntil").value = d.toISOString().slice(0, 10);
+  }).catch(() => {});
   Promise.all([fetch("data/products.json?v=" + Date.now()).then(r => r.json()), fetch("data/config.json?v=" + Date.now()).then(r => r.json())])
     .then(([p, c]) => { products = p; config = c; });
 
@@ -144,14 +151,19 @@
     $("pubMsg").textContent = "";
   }
 
+  function stampDate() {
+    const su = $("salesUntil").value;
+    if (!su) { $("pubMsg").innerHTML = '<span class="bad">Choose the date the venue sales are entered in Odoo up to.</span>'; $("salesUntil").focus(); return false; }
+    out.salesUntil = new Date(su + "T23:59:59+03:00").toISOString(); return true;
+  }
   $("download").onclick = () => {
-    if (!out) return;
+    if (!out || !stampDate()) return;
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([JSON.stringify(out)], { type: "application/json" })), download: "stock.json" });
     a.click();
   };
 
   $("publish").onclick = async () => {
-    if (!out) return;
+    if (!out || !stampDate()) return;
     if (!cfg.token || !cfg.owner || !cfg.repo) { $("ghBox").open = true; $("pubMsg").innerHTML = '<span class="bad">Fill in the GitHub connection first, or use Download.</span>'; return; }
     $("pubMsg").textContent = "Publishing…";
     const dir = (cfg.folder || "").replace(/^\/+|\/+$/g, ""), api = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${dir ? dir + "/" : ""}data/stock.json`, h = { Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github+json" };
