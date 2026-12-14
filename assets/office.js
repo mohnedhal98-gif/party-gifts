@@ -103,7 +103,7 @@
     $("app").innerHTML = `
       <div class="o-bar">
         ${role !== "admin" && mine.logo ? `<img class="o-vlogo" src="${esc(mine.logo)}" alt="">` : ""}<div class="o-title"><b>${role === "admin" ? "Admin portal" : esc(mine.retail || mine.name)}</b><span>${role === "admin" ? "All venues · Gemini X Toys" : "Back office · by Gemini X"}</span></div>
-        <div class="o-tools"><span class="o-upd" id="upd"></span><button class="tbtn" id="refresh">🔄 Refresh</button>${role === "admin" ? '<button class="tbtn" id="csv">⬇️ Export</button><button class="tbtn" id="rep">📊 Portal sales</button>' : ""}<button class="tbtn" id="logout">Log out</button></div>
+        <div class="o-tools"><span class="o-upd" id="upd"></span><button class="tbtn" id="refresh">🔄 Refresh</button>${role === "admin" ? '<button class="tbtn" id="csv">⬇️ Export</button><button class="tbtn" id="rep">📊 Portal sales</button><button class="tbtn" id="setb">⚙️ Settings</button>' : ""}<button class="tbtn" id="logout">Log out</button></div>
       </div>
       ${role === "admin" ? '<div class="o-stats" id="stats"></div>' : ""}
       <div class="o-filters">
@@ -115,13 +115,39 @@
     $("refresh").onclick = () => load();
     $("logout").onclick = () => { sessionStorage.removeItem("gx-pin-" + MODE); pin = ""; showLogin(); };
     if ($("csv")) $("csv").onclick = exportCsv;
-    if ($("rep")) $("rep").onclick = () => { repOn = !repOn; $("rep").textContent = repOn ? "← Back to orders" : "📊 Portal sales"; draw(); };
+    if ($("setb")) $("setb").onclick = openSettings;
+    if ($("rep")) $("rep").onclick = () => { setOn = false; repOn = !repOn; $("rep").textContent = repOn ? "← Back to orders" : "📊 Portal sales"; draw(); };
     if ($("vsel")) $("vsel").onchange = () => { vf = $("vsel").value; draw(); };
     $("search").oninput = () => { q = $("search").value.toLowerCase().trim(); draw(); };
     $("tabs").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; draw(); } };
     load();
     clearInterval(window.__gxPoll); window.__gxPoll = setInterval(() => load(true), 30000);
   }
+
+  /* ---------- settings: switches the guest menu reads (saved in the orders script) ---------- */
+  const SW = [["wrapRibbon", "🎀 Ribbon choice", "Guests choose a ribbon colour"], ["wrapCard", "💌 Name card", "Guests write a name card message"]];
+  async function openSettings() {
+    setOn = true;
+    $("list").innerHTML = `<div class="o-card" style="padding:16px"><b>Loading settings…</b></div>`;
+    let cur;
+    try { const j = await api({ action: "settings", pin }); cur = Object.assign({}, ...SW.map(([k]) => ({ [k]: C[k] !== false })), j.settings || {}); }
+    catch (e) { $("list").innerHTML = `<div class="o-empty">⚠️ ${esc(e.message)}</div>`; return; }
+    $("list").innerHTML = `<div class="o-card" style="padding:16px">
+      <div style="display:flex;align-items:center;gap:10px"><b style="font-size:1.1em">⚙️ Guest menu settings</b><button class="tbtn" id="setClose" style="margin-left:auto">← Back to orders</button></div>
+      <p style="opacity:.7;margin:6px 0 12px">Free gift wrapping (paper) is always on. Changes show on the guest menu within a minute.</p>
+      ${SW.map(([k, l, d]) => `<label style="display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid rgba(128,128,128,.25);cursor:pointer">
+        <input type="checkbox" data-sw="${k}" ${cur[k] ? "checked" : ""} style="width:22px;height:22px">
+        <span><b>${l}</b><br><small style="opacity:.7">${d}</small></span>
+        <span style="margin-left:auto;font-weight:800" id="sw-${k}">${cur[k] ? "ON" : "OFF"}</span></label>`).join("")}</div>`;
+    $("setClose").onclick = () => { setOn = false; repOn = false; if ($("rep")) $("rep").textContent = "📊 Portal sales"; draw(); };
+    $("list").querySelectorAll("[data-sw]").forEach(cb => cb.onchange = async () => {
+      const k = cb.dataset.sw, on = cb.checked; cb.disabled = true;
+      try { await api({ action: "settings", pin, [k]: on }); C[k] = on; $("sw-" + k).textContent = on ? "ON" : "OFF"; toast("Saved ✓"); }
+      catch (e) { cb.checked = !on; toast("⚠️ " + e.message); }
+      cb.disabled = false;
+    });
+  }
+  let setOn = false;
 
   /* ---------- monthly portal sales (collected orders), to check against the venue's sales report ---------- */
   let repOn = false, repMonth = new Date().toISOString().slice(0, 7);
@@ -157,7 +183,7 @@
   }
 
   function draw() {
-    if (!$("list")) return;
+    if (!$("list") || setOn) return;
     if (repOn) { if ($("stats")) drawStats(orders.filter(o => !vf || o.venue === vf)); return drawReport(); }
     let base = orders.filter(o => !vf || o.venue === vf);
     const cnt = f => base.filter(o => f === "all" ? true : f === "open" ? isOpen(o) : f === "unpaid" ? (isOpen(o) && o.paymentStatus !== "paid") : o.status === f).length;

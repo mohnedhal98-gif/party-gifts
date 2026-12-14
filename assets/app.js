@@ -5,6 +5,21 @@
   catch (e) { $("grid").innerHTML = '<div class="empty">The menu could not load. Please refresh the page.</div>'; return; }
   const byId = Object.fromEntries(ALL.map(p => [p.id, p]));
   const cur = C.currency || "QAR";
+  // wrap options, switched on/off in data/config.json ("wrapRibbon", "wrapCard")
+  const RIB = C.wrapRibbon !== false, CARD = C.wrapCard !== false;
+  if (!RIB || !CARD) {
+    const T = !RIB && !CARD
+      ? { en: { tr1t: "Wrapped and ready for the party", b1t: "Choose the wrapping paper. We wrap it for free.", s2t: "Choose the wrapping paper" },
+          ar: { tr1t: "مغلّفة وجاهزة للحفلة", b1t: "اختر ورق التغليف. نغلّفها لك مجاناً.", s2t: "اختر ورق التغليف" } }
+      : !RIB
+      ? { en: { b1t: "Choose the paper and a name card. We wrap it for free.", s2t: "Paper and name card" },
+          ar: { b1t: "اختر الورق وبطاقة الاسم. نغلّفها لك مجاناً.", s2t: "الورق والبطاقة" } }
+      : { en: { tr1t: "Wrapped and ready for the party", b1t: "Choose the paper and the ribbon. We wrap it for free.", s2t: "Paper and ribbon" },
+          ar: { tr1t: "مغلّفة وجاهزة للحفلة", b1t: "اختر الورق والشريطة. نغلّفها لك مجاناً.", s2t: "الورق والشريط" } };
+    Object.assign(GX.I18N.en, T.en); Object.assign(GX.I18N.ar, T.ar);
+  }
+  if (!RIB) { $("ribbons").style.display = "none"; if ($("ribbons").previousElementSibling) $("ribbons").previousElementSibling.style.display = "none"; }
+  if (!CARD) { $("card").style.display = "none"; const lc = document.querySelector('label[for="card"]'); if (lc) lc.style.display = "none"; }
 
   /* ---------------- link details ---------------- */
   let qs = new URLSearchParams(location.search);
@@ -108,7 +123,7 @@
     $("wishTitle").innerHTML = "💖 " + (party.child ? GX.esc(party.child) + (lang === "ar" ? " · " : "'s ") : "") + `<em>${t("wishlist")}</em>`;
     $("themeTitle").innerHTML = `${TH.e} ` + t("themeTitle", { t: `<em>${GX.esc(thName())}</em>` });
     const mq = lang === "ar" ? ["🎁 تغليف مجاني", "💌 بطاقة مجانية", "💵 نقداً أو 📲 رابط دفع", "🎉 جاهزة للحفلة", `🧸 ${P.length}+ لعبة`] : ["🎁 FREE GIFT WRAP", "💌 FREE NAME CARD", "💵 CASH OR 📲 PAYMENT LINK", "🎉 READY FOR THE PARTY", `🧸 ${P.length}+ TOYS`];
-    const m = mq.map(x => `<span>${x}</span><i>★</i>`).join("");
+    const m = mq.filter(x => CARD || x.indexOf("💌") < 0).map(x => `<span>${x}</span><i>★</i>`).join("");
     $("marquee").innerHTML = m + m + m + m;
     if (S.updated) $("stockNote").textContent = "📦 " + t("stockAt") + ": " + new Date(S.updated).toLocaleString(lang === "ar" ? "ar-QA" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     drawSound(); drawChips(); drawVenuePick(); drawWorlds(); drawPopular(); drawBudgets(); render(true); drawBag(); drawMinis(); drawHost(); drawTheme();
@@ -481,16 +496,16 @@
       <ellipse cx="135" cy="214" rx="100" ry="10" fill="#1B153022"/>
       <rect x="40" y="96" width="190" height="116" rx="12" fill="url(#pv)" stroke="#1B1530" stroke-width="5"/>
       <rect x="40" y="70" width="190" height="34" rx="10" fill="url(#pv)" stroke="#1B1530" stroke-width="5"/>
-      <rect x="120" y="70" width="30" height="142" fill="${r}" stroke="#1B1530" stroke-width="5"/>
+      ${RIB ? `<rect x="120" y="70" width="30" height="142" fill="${r}" stroke="#1B1530" stroke-width="5"/>
       <path d="M135 70 C98 24 62 44 86 68 Z" fill="${r}" stroke="#1B1530" stroke-width="5" stroke-linejoin="round"/>
       <path d="M135 70 C172 24 208 44 184 68 Z" fill="${r}" stroke="#1B1530" stroke-width="5" stroke-linejoin="round"/>
-      <circle cx="135" cy="68" r="10" fill="${r}" stroke="#1B1530" stroke-width="5"/>
-      <path d="M150 110 Q205 120 214 140" fill="none" stroke="#1B1530" stroke-width="2" stroke-dasharray="4 3"/>
+      <circle cx="135" cy="68" r="10" fill="${r}" stroke="#1B1530" stroke-width="5"/>` : ""}
+      ${CARD ? `<path d="M150 110 Q205 120 214 140" fill="none" stroke="#1B1530" stroke-width="2" stroke-dasharray="4 3"/>
       <g transform="rotate(8 262 152)"><rect x="200" y="112" width="116" height="${70 + lines.length * 14}" rx="10" fill="#fff" stroke="#1B1530" stroke-width="4"/>
       <circle cx="212" cy="126" r="4" fill="none" stroke="#1B1530" stroke-width="2"/>
       <text x="258" y="138" text-anchor="middle" font-family="Baloo 2,Nunito,sans-serif" font-weight="800" font-size="15" fill="#FF4F8B">${to ? (lang === "ar" ? "إلى " : "To ") + GX.esc(to.slice(0, 12)) : (lang === "ar" ? "إلى النجم" : "To the star")}</text>
       ${lines.slice(0, 4).map((l, i) => `<text x="258" y="${158 + i * 15}" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="11.5" fill="#1B1530">${GX.esc(l)}</text>`).join("")}
-      <text x="258" y="${168 + Math.min(lines.length, 4) * 15}" text-anchor="middle" font-size="13">💛</text></g></svg>`;
+      <text x="258" y="${168 + Math.min(lines.length, 4) * 15}" text-anchor="middle" font-size="13">💛</text></g>` : ""}</svg>`;
   }
   $("papers").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; st.paper = b.dataset.p; save(); drawWrap(); blip("tick"); };
   $("ribbons").onclick = e => { const b = e.target.closest("[data-r]"); if (!b) return; st.ribbon = b.dataset.r; save(); drawWrap(); blip("tick"); };
@@ -530,7 +545,7 @@
       try {
         const r = await fetch(C.ordersApi, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "create", order: {
           venue: tk.venue, customer: tk.from, whatsapp: phone, child: tk.child, partyDate: tk.date, partyTime: tk.time, payment: tk.pay,
-          items: tk.items, paper: (PAPERS[tk.paper] || {}).en || tk.paper, ribbon: (RIBBONS[tk.ribbon] || [tk.ribbon])[0], card: tk.card, lang } }) });
+          items: tk.items, paper: (PAPERS[tk.paper] || {}).en || tk.paper, ribbon: RIB ? (RIBBONS[tk.ribbon] || [tk.ribbon])[0] : "", card: CARD ? tk.card : "", lang } }) });
         const j = await r.json();
         if (!j.ok) throw new Error(j.error || "error");
         tk.ref = j.ref;
@@ -568,8 +583,8 @@
         <div class="tk-info"><div class="tk-n" dir="ltr"><b>${n + 1}.</b> ${GX.esc(p.name)}</div>
           <div class="tk-m"><span class="tk-q">× ${q}</span><span>${GX.money(p.price * q, cur)}</span>${p.code ? `<span class="tk-c">Ref ${GX.esc(p.code)}</span>` : ""}</div>
           <div class="tk-bc" dir="ltr">${GX.barcode(p.barcode) || `<span class="meta">${t("noBarcode")}</span>`}</div></div></div>`; }).join("")}</div>
-      <div class="tk-wrap"><div class="tk-sw"><svg width="100%" height="100%"><defs>${pat(tk.paper, "tkp")}</defs><rect width="100%" height="100%" fill="url(#tkp)"/><rect x="42%" width="16%" height="100%" fill="${tk.ribbon}"/></svg></div>
-        <div><b>🎀 ${t("wrap")}:</b> ${PAPERS[tk.paper][lang]} · ${(RIBBONS[tk.ribbon] || ["", ""])[lang === "ar" ? 1 : 0]}<br><b>💌 ${t("card")}:</b> ${tk.card ? "“" + GX.esc(tk.card) + "”" : t("cardPh").split("!")[0] + "!"}</div></div>
+      <div class="tk-wrap"><div class="tk-sw"><svg width="100%" height="100%"><defs>${pat(tk.paper, "tkp")}</defs><rect width="100%" height="100%" fill="url(#tkp)"/>${RIB ? `<rect x="42%" width="16%" height="100%" fill="${tk.ribbon}"/>` : ""}</svg></div>
+        <div><b>🎀 ${t("wrap")}:</b> ${PAPERS[tk.paper][lang]}${RIB ? " · " + (RIBBONS[tk.ribbon] || ["", ""])[lang === "ar" ? 1 : 0] : ""}${CARD ? `<br><b>💌 ${t("card")}:</b> ${tk.card ? "“" + GX.esc(tk.card) + "”" : t("cardPh").split("!")[0] + "!"}` : ""}</div></div>
       <div class="tk-total"><span>${count} ${count > 1 ? t("items") : t("item")} · ${tk.pay ? (tk.pay === "link" ? t("payLinkTk") : t("payCashTk")) : t("payAtShop")}</span><span class="tk-right"><span class="tk-stamp">🎀 FREE<br>WRAP</span><b>${GX.money(total, cur)}</b></span></div>
       <div class="hero-ctas" style="justify-content:center">${tk.phone ? "" : `<button class="cta" id="tkEdit">${t("edit")}</button>`}<button class="cta ink" id="tkNew">${t("done")}</button></div>
       <p class="tk-hint" style="text-align:center;margin-top:10px">${t("tip")}</p></div>`);

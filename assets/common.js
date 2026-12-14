@@ -25,6 +25,7 @@ const GX = {
     if (config.ordersApi && st.venues && location.pathname.indexOf("backoffice") < 0 && location.pathname.indexOf("admin") < 0) {
       try {
         const r = await fetch(config.ordersApi, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "reserved" }) }).then(x => x.json());
+        if (r && r.ok && r.settings) Object.assign(config, r.settings); // switches set in the admin portal
         if (r && r.ok && r.venues) for (const v in r.venues) { const m = st.venues[v]; if (!m) continue; for (const id in r.venues[v]) m[id] = Math.max(0, (m[id] || 0) - r.venues[v][id]); }
       } catch (e) {}
     }
