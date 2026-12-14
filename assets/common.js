@@ -26,8 +26,10 @@ const GX = {
       try {
         const r = await fetch(config.ordersApi, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "reserved" }) }).then(x => x.json());
         if (r && r.ok && r.settings) Object.assign(config, r.settings); // switches set in the admin portal
-        // limits set in the admin portal: a venue never shows more than its limit (0 = hidden)
-        if (r && r.ok && r.limits) for (const v in r.limits) { const m = st.venues[v]; if (!m) continue; for (const id in r.limits[v]) m[id] = Math.min(m[id] || 0, r.limits[v][id]); }
+        // venue stock changes made in the admin portal: hidden toys, or a quantity set by hand
+        if (r && r.ok && r.limits) { const buf = Math.max(0, Math.min(5, parseInt(config.safetyBuffer) || 0));
+          for (const v in r.limits) { const m = st.venues[v] = st.venues[v] || {}; for (const id in r.limits[v]) { let e = r.limits[v][id]; if (typeof e === "number") e = { q: e };
+            if (e.h) m[id] = 0; else if (e.q != null) m[id] = e.q > 0 ? e.q + buf : 0; } } }
         if (r && r.ok && r.venues) for (const v in r.venues) { const m = st.venues[v]; if (!m) continue; for (const id in r.venues[v]) m[id] = Math.max(0, (m[id] || 0) - r.venues[v][id]); }
       } catch (e) {}
     }

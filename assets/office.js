@@ -103,7 +103,7 @@
     $("app").innerHTML = `
       <div class="o-bar">
         ${role !== "admin" && mine.logo ? `<img class="o-vlogo" src="${esc(mine.logo)}" alt="">` : ""}<div class="o-title"><b>${role === "admin" ? "Admin portal" : esc(mine.retail || mine.name)}</b><span>${role === "admin" ? "All venues · Gemini X Toys" : "Back office · by Gemini X"}</span></div>
-        <div class="o-tools"><span class="o-upd" id="upd"></span><button class="tbtn" id="refresh">🔄 Refresh</button>${role === "admin" ? '<button class="tbtn" id="csv">⬇️ Export</button><button class="tbtn" id="rep">📊 Portal sales</button><button class="tbtn" id="setb">⚙️ Settings</button><button class="tbtn" id="stkb">📦 Venue stock</button>' : ""}<button class="tbtn" id="logout">Log out</button></div>
+        <div class="o-tools"><span class="o-upd" id="upd"></span><button class="tbtn" id="refresh">🔄 Refresh</button>${role === "admin" ? '<button class="tbtn" id="csv">⬇️ Export</button><button class="tbtn" id="rep">📊 Portal sales</button><button class="tbtn" id="setb">⚙️ Settings</button>' : ""}<button class="tbtn" id="logout">Log out</button></div>
       </div>
       ${role === "admin" ? '<div class="o-stats" id="stats"></div>' : ""}
       <div class="o-filters">
@@ -115,10 +115,9 @@
     $("refresh").onclick = () => load();
     $("logout").onclick = () => { sessionStorage.removeItem("gx-pin-" + MODE); pin = ""; showLogin(); };
     if ($("csv")) $("csv").onclick = exportCsv;
-    if ($("setb")) $("setb").onclick = openSettings;
-    if ($("stkb")) $("stkb").onclick = openStock;
-    if ($("rep")) $("rep").onclick = () => { setOn = false; repOn = !repOn; $("rep").textContent = repOn ? "← Back to orders" : "📊 Portal sales"; draw(); };
-    if ($("vsel")) $("vsel").onchange = () => { vf = $("vsel").value; draw(); };
+    if ($("setb")) $("setb").onclick = () => { stkOn = false; openSettings(); };
+    if ($("rep")) $("rep").onclick = () => { setOn = false; stkOn = false; repOn = !repOn; $("rep").textContent = repOn ? "← Back to orders" : "📊 Portal sales"; draw(); };
+    if ($("vsel")) $("vsel").onchange = () => { vf = $("vsel").value; if (stkOn) { if (vf) { stkV = vf; stkN = 60; } drawStock(); } else draw(); };
     $("search").oninput = () => { q = $("search").value.toLowerCase().trim(); draw(); };
     $("tabs").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; draw(); } };
     load();
@@ -126,21 +125,45 @@
   }
 
   /* ---------- settings: switches the guest menu reads (saved in the orders script) ---------- */
+  function skCss() {
+    if (!$("stkCss")) document.head.insertAdjacentHTML("beforeend", `<style id="stkCss">
+      .sk-tabs{display:flex;gap:8px;flex-wrap:wrap}.sk-tab{border:2px solid var(--ink);background:#fff;border-radius:999px;padding:8px 16px;font-weight:800;cursor:pointer}
+      .sk-tab.on{background:var(--ink);color:#fff}.sk-sum{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+      .sk-chip{border:2px solid var(--ink);border-radius:999px;padding:6px 12px;font-weight:700;background:#fff;cursor:pointer}.sk-chip.on{background:var(--y,#FFC400)}
+      .sk-row{display:grid;grid-template-columns:56px 1fr auto auto auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid rgba(0,0,0,.12)}
+      .sk-row.off{opacity:.5}.sk-row img{width:56px;height:56px;object-fit:cover;border-radius:12px;border:2px solid var(--ink);background:#fff}
+      .sk-nm{font-weight:800;line-height:1.2}.sk-sub{font-size:12px;opacity:.65;margin-top:3px}
+      .sk-tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;margin-left:6px;background:#FFE58A}.sk-tag.h{background:#eee}
+      .sk-step{display:flex;align-items:center;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:#fff}
+      .sk-step button{border:0;background:none;width:36px;height:36px;font-size:20px;font-weight:900;cursor:pointer}.sk-step button:disabled{opacity:.3}
+      .sk-step input{width:48px;border:0;text-align:center;font-weight:800;font-size:16px;-moz-appearance:textfield}
+      .sk-step input::-webkit-inner-spin-button{display:none}
+      .sk-sw{position:relative;width:52px;height:30px;border-radius:999px;border:2px solid var(--ink);background:#ccc;cursor:pointer;flex:none}
+      .sk-sw::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;border:2px solid var(--ink);transition:.15s}
+      .sk-sw.on{background:#2ECC71}.sk-sw.on::after{left:24px}
+      .sk-num{text-align:center;min-width:64px}.sk-num b{font-size:18px;display:block}.sk-num small{opacity:.65;font-size:11px}
+      .sk-rst{border:0;background:none;cursor:pointer;font-size:12px;text-decoration:underline;opacity:.7}
+      @media(max-width:700px){.sk-row{grid-template-columns:48px 1fr;}.sk-row>.sk-ctl{grid-column:1/-1;display:flex;gap:12px;align-items:center;justify-content:space-between}}
+    </style>`);
+  }
+  const setTabs = on => `<div class="sk-tabs" style="margin-bottom:12px"><button class="sk-tab ${on === "menu" ? "on" : ""}" data-st="menu">⚙️ Menu options</button><button class="sk-tab ${on === "stock" ? "on" : ""}" data-st="stock">📦 Venue stock</button></div>`;
+  const wireTabs = () => $("list").querySelectorAll("[data-st]").forEach(b => b.onclick = () => b.dataset.st === "stock" ? openStock() : (stkOn = false, openSettings()));
   const SW = [["wrapRibbon", "🎀 Ribbon choice", "Guests choose a ribbon colour"], ["wrapCard", "💌 Name card", "Guests write a name card message"]];
   async function openSettings() {
-    setOn = true;
+    setOn = true; skCss();
     $("list").innerHTML = `<div class="o-card" style="padding:16px"><b>Loading settings…</b></div>`;
     let cur;
     try { const j = await api({ action: "settings", pin }); cur = Object.assign({}, ...SW.map(([k]) => ({ [k]: C[k] !== false })), j.settings || {}); }
     catch (e) { $("list").innerHTML = `<div class="o-empty">⚠️ ${esc(e.message)}</div>`; return; }
-    $("list").innerHTML = `<div class="o-card" style="padding:16px">
-      <div style="display:flex;align-items:center;gap:10px"><b style="font-size:1.1em">⚙️ Guest menu settings</b><button class="tbtn" id="setClose" style="margin-left:auto">← Back to orders</button></div>
+    $("list").innerHTML = `<div class="o-card" style="padding:16px">${setTabs("menu")}
+      <div style="display:flex;align-items:center;gap:10px"><b style="font-size:1.1em">⚙️ Guest menu options</b><button class="tbtn" id="setClose" style="margin-left:auto">← Back to orders</button></div>
       <p style="opacity:.7;margin:6px 0 12px">Free gift wrapping (paper) is always on. Changes show on the guest menu within a minute.</p>
       ${SW.map(([k, l, d]) => `<label style="display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid rgba(128,128,128,.25);cursor:pointer">
         <input type="checkbox" data-sw="${k}" ${cur[k] ? "checked" : ""} style="width:22px;height:22px">
         <span><b>${l}</b><br><small style="opacity:.7">${d}</small></span>
         <span style="margin-left:auto;font-weight:800" id="sw-${k}">${cur[k] ? "ON" : "OFF"}</span></label>`).join("")}</div>`;
-    $("setClose").onclick = () => { setOn = false; repOn = false; if ($("rep")) $("rep").textContent = "📊 Portal sales"; draw(); };
+    wireTabs();
+    $("setClose").onclick = () => { setOn = false; stkOn = false; repOn = false; if ($("rep")) $("rep").textContent = "📊 Portal sales"; draw(); };
     $("list").querySelectorAll("[data-sw]").forEach(cb => cb.onchange = async () => {
       const k = cb.dataset.sw, on = cb.checked; cb.disabled = true;
       try { await api({ action: "settings", pin, [k]: on }); C[k] = on; $("sw-" + k).textContent = on ? "ON" : "OFF"; toast("Saved ✓"); }
@@ -150,55 +173,76 @@
   }
   let setOn = false;
 
-  /* ---------- venue stock: hide a toy or lower its quantity per venue (saved in the orders script) ---------- */
-  let stkV = "", stkQ = "", stkData = null;
+  /* ---------- venue stock: show / hide / change the quantity of each toy per venue (saved in the orders script) ---------- */
+  let stkOn = false, stkV = "", stkQ = "", stkF = "all", stkN = 60, stkData = null;
+  const BUFA = Math.max(0, Math.min(5, parseInt(C.safetyBuffer) || 0));
+  const normL = e => e == null ? null : typeof e === "number" ? { q: e } : e;            // older limits were plain numbers
+  function stkRow(id) {
+    const base = ((STK && STK.venues) || {})[stkV] || {}, e = normL((stkData.limits[stkV] || {})[id]), n = base[id] || 0, r = (stkData.reserved[stkV] || {})[id] || 0;
+    const custom = !!(e && e.q != null), qty = custom ? e.q : n;
+    // Odoo numbers keep the safety buffer back; a number you set by hand is used as it is
+    return { id, p: byId[id], n, r, qty, hidden: !!(e && e.h), custom, left: e && e.h ? 0 : Math.max(0, qty - (custom ? 0 : BUFA) - r) };
+  }
   async function openStock() {
-    setOn = true;
+    setOn = true; stkOn = true;
     $("list").innerHTML = `<div class="o-card" style="padding:16px"><b>Loading venue stock…</b></div>`;
     try {
-      const j = await api({ action: "limits", pin });
-      const r = await api({ action: "reserved" });
+      const [j, r] = await Promise.all([api({ action: "limits", pin }), api({ action: "reserved" })]);
       stkData = { limits: j.limits || {}, reserved: r.venues || {} };
     } catch (e) { $("list").innerHTML = `<div class="o-empty">⚠️ ${esc(e.message)}</div>`; return; }
-    if (!stkV) stkV = (C.venues[0] || {}).id;
+    stkV = vf || stkV || (C.venues[0] || {}).id;
+    skCss();
     drawStock();
   }
   function drawStock() {
-    const base = ((STK && STK.venues) || {})[stkV] || {}, lim = stkData.limits[stkV] || {}, res = stkData.reserved[stkV] || {};
+    const base = ((STK && STK.venues) || {})[stkV] || {}, lim = stkData.limits[stkV] || {};
     const ql = stkQ.toLowerCase();
-    const ids = Object.keys(base).concat(Object.keys(lim).filter(id => !(id in base)))
-      .filter(id => byId[id] && (!ql || (byId[id].name + " " + (byId[id].code || "") + " " + (byId[id].barcode || "")).toLowerCase().includes(ql)))
-      .sort((a, b) => ((b in lim) - (a in lim)) || byId[a].name.localeCompare(byId[b].name));
-    const shown = ids.slice(0, 80);
-    $("list").innerHTML = `<div class="o-card" style="padding:16px">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:1.1em">📦 Venue stock</b>
-        <select class="in-f" id="stkVen" style="max-width:240px">${C.venues.map(v => `<option value="${v.id}" ${v.id === stkV ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select>
-        <input class="in-f" id="stkS" placeholder="Search name, code or barcode" value="${esc(stkQ)}" style="max-width:260px">
+    // the venue's toys; when searching, every toy so you can also add one the venue does not have in Odoo
+    let ids = ql ? ALL.map(p => p.id) : Object.keys(base).concat(Object.keys(lim).filter(id => !(id in base)));
+    ids = [...new Set(ids)].filter(id => byId[id]);
+    if (ql) ids = ids.filter(id => (byId[id].name + " " + (byId[id].code || "") + " " + (byId[id].barcode || "")).toLowerCase().includes(ql));
+    const rows = ids.map(stkRow);
+    const cnt = { all: rows.length, menu: rows.filter(r => !r.hidden && r.left > 0).length, hidden: rows.filter(r => r.hidden).length, custom: rows.filter(r => r.custom).length, out: rows.filter(r => !r.hidden && r.left === 0).length };
+    const F = { all: () => true, menu: r => !r.hidden && r.left > 0, hidden: r => r.hidden, custom: r => r.custom, out: r => !r.hidden && r.left === 0 };
+    const list = rows.filter(F[stkF]).sort((a, b) => (b.custom || b.hidden) - (a.custom || a.hidden) || a.p.name.localeCompare(b.p.name));
+    const shown = list.slice(0, stkN);
+    const chip = (k, l) => `<button class="sk-chip ${stkF === k ? "on" : ""}" data-f="${k}">${l} <b>${cnt[k]}</b></button>`;
+    $("list").innerHTML = `<div class="o-card" style="padding:16px">${setTabs("stock")}
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:1.15em">📦 Venue stock</b>
+        <div class="sk-tabs">${C.venues.map(v => `<button class="sk-tab ${v.id === stkV ? "on" : ""}" data-v="${v.id}">${esc(v.retail || v.name)}</button>`).join("")}</div>
         <button class="tbtn" id="stkClose" style="margin-left:auto">← Back to orders</button></div>
-      <p style="opacity:.7;margin:8px 0">Odoo = last stock update. Type a lower number in <b>Max</b> to show less, or press 🚫 to hide the toy at this venue. ✖ removes your limit. Limits stay until you remove them, also after the next stock update.</p>
-      <div style="overflow:auto"><table style="width:100%;border-collapse:collapse">
-        <tr style="text-align:left"><th>Toy</th><th style="text-align:right">Odoo</th><th style="text-align:right">Reserved</th><th>Max</th><th style="text-align:right">On menu</th><th></th></tr>
-        ${shown.map(id => { const p = byId[id], b = base[id] || 0, l = lim[id], rv = res[id] || 0, on = Math.max(0, Math.min(b, l == null ? b : l) - rv - (Number(C.safetyBuffer) || 0));
-          return `<tr style="border-top:1px solid rgba(128,128,128,.25)${l === 0 ? ";opacity:.55" : ""}">
-          <td>${esc(p.name)}<br><small style="opacity:.6">${esc(p.code || "")} ${esc(p.barcode || "")}</small></td>
-          <td style="text-align:right">${b}</td><td style="text-align:right">${rv}</td>
-          <td><input class="in-f" type="number" min="0" data-lim="${id}" value="${l == null ? "" : l}" placeholder="—" style="width:72px;padding:6px"></td>
-          <td style="text-align:right"><b>${l === 0 ? "Hidden" : on}</b></td>
-          <td style="white-space:nowrap"><button class="tbtn" data-hide="${id}" title="Hide at this venue">🚫</button>${l != null ? `<button class="tbtn" data-clr="${id}" title="Remove limit">✖</button>` : ""}</td></tr>`; }).join("")}
-      </table></div>
-      ${ids.length > shown.length ? `<p style="opacity:.7">Showing 80 of ${ids.length}. Search to find a toy.</p>` : ""}
-      ${!ids.length ? `<div class="o-empty">No toys found.</div>` : ""}</div>`;
-    $("stkVen").onchange = () => { stkV = $("stkVen").value; drawStock(); };
-    let tq; $("stkS").oninput = () => { clearTimeout(tq); tq = setTimeout(() => { stkQ = $("stkS").value.trim(); drawStock(); $("stkS").focus(); const v = $("stkS").value; $("stkS").setSelectionRange(v.length, v.length); }, 300); };
-    $("stkClose").onclick = () => { setOn = false; repOn = false; if ($("rep")) $("rep").textContent = "📊 Portal sales"; draw(); };
-    const save = async (id, max) => {
-      try { const j = await api({ action: "limits", pin, venue: stkV, id, max }); stkData.limits = j.limits || {}; toast(max == null ? "Limit removed ✓" : max === 0 ? "Hidden ✓" : "Saved ✓"); }
+      <div class="sk-sum">${chip("all", "All")}${chip("menu", "🟢 On menu")}${chip("out", "⚪ Sold out")}${chip("hidden", "🚫 Hidden")}${chip("custom", "✏️ Changed")}
+        <input class="in-f" id="stkS" placeholder="🔍 Search name, code or barcode" value="${esc(stkQ)}" style="max-width:280px;margin-left:auto"></div>
+      ${shown.map(r => `<div class="sk-row ${r.hidden ? "off" : ""}">
+        <img src="${esc(r.p.image || "")}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+        <div><div class="sk-nm">${esc(r.p.name)}${r.hidden ? '<span class="sk-tag h">Hidden</span>' : ""}${r.custom ? '<span class="sk-tag">Changed</span>' : ""}</div>
+          <div class="sk-sub">${esc(r.p.code || "")} · ${esc(r.p.barcode || "")} · ${money(r.p.price || 0)}</div>
+          <div class="sk-sub">Odoo: <b>${r.n}</b> · Reserved: <b>${r.r}</b>${r.custom || r.hidden ? ` · <button class="sk-rst" data-rst="${r.id}">↺ back to Odoo</button>` : ""}</div></div>
+        <div class="sk-ctl" style="display:contents">
+          <div class="sk-step"><button data-dec="${r.id}" ${r.qty <= 0 ? "disabled" : ""}>−</button><input type="number" min="0" value="${r.qty}" data-set="${r.id}"><button data-inc="${r.id}">+</button></div>
+          <div class="sk-num"><b>${r.hidden ? "—" : r.left}</b><small>guests can order${!r.custom && !r.hidden && BUFA && r.n ? ` (${BUFA} kept back)` : ""}</small></div>
+          <div class="sk-sw ${r.hidden ? "" : "on"}" data-tog="${r.id}" title="${r.hidden ? "Hidden – tap to show" : "Showing – tap to hide"}"></div></div>
+      </div>`).join("") || `<div class="o-empty">No toys here.</div>`}
+      ${list.length > shown.length ? `<div style="text-align:center;margin-top:12px"><button class="tbtn" id="stkMore">Show more (${list.length - shown.length})</button></div>` : ""}
+      <p style="opacity:.6;font-size:12px;margin:12px 0 0">The switch shows or hides a toy at this venue. − / + sets how many this venue sells on the menu (it can be more or less than Odoo). ↺ goes back to the Odoo number. Your changes stay until you undo them, also after the next stock update.</p></div>`;
+    const L = $("list");
+    wireTabs();
+    L.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { stkV = b.dataset.v; vf = stkV; if ($("vsel")) $("vsel").value = vf; stkN = 60; drawStock(); });
+    L.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { stkF = b.dataset.f; stkN = 60; drawStock(); });
+    let tq; $("stkS").oninput = () => { clearTimeout(tq); tq = setTimeout(() => { stkQ = $("stkS").value.trim(); stkN = 60; drawStock(); const i = $("stkS"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
+    $("stkClose").onclick = () => { setOn = false; stkOn = false; repOn = false; if ($("rep")) $("rep").textContent = "📊 Portal sales"; draw(); };
+    if ($("stkMore")) $("stkMore").onclick = () => { stkN += 60; drawStock(); };
+    const save = async (id, set, msg) => {
+      try { const j = await api({ action: "limits", pin, venue: stkV, id, set }); stkData.limits = j.limits || {}; toast(msg); }
       catch (e) { toast("⚠️ " + e.message); }
       drawStock();
     };
-    $("list").querySelectorAll("[data-lim]").forEach(el => el.onchange = () => { const v = el.value.trim(); save(el.dataset.lim, v === "" ? null : Math.max(0, parseInt(v, 10) || 0)); });
-    $("list").querySelectorAll("[data-hide]").forEach(el => el.onclick = () => save(el.dataset.hide, 0));
-    $("list").querySelectorAll("[data-clr]").forEach(el => el.onclick = () => save(el.dataset.clr, null));
+    const qOf = id => stkRow(id).qty;
+    L.querySelectorAll("[data-dec]").forEach(b => b.onclick = () => save(b.dataset.dec, { q: Math.max(0, qOf(b.dataset.dec) - 1) }, "Quantity saved ✓"));
+    L.querySelectorAll("[data-inc]").forEach(b => b.onclick = () => save(b.dataset.inc, { q: qOf(b.dataset.inc) + 1 }, "Quantity saved ✓"));
+    L.querySelectorAll("[data-set]").forEach(i => i.onchange = () => save(i.dataset.set, { q: Math.max(0, parseInt(i.value, 10) || 0) }, "Quantity saved ✓"));
+    L.querySelectorAll("[data-tog]").forEach(t => t.onclick = () => { const h = !stkRow(t.dataset.tog).hidden; save(t.dataset.tog, { h }, h ? "Hidden at this venue ✓" : "Showing again ✓"); });
+    L.querySelectorAll("[data-rst]").forEach(b => b.onclick = () => save(b.dataset.rst, null, "Back to the Odoo number ✓"));
   }
 
   /* ---------- monthly portal sales (collected orders), to check against the venue's sales report ---------- */
