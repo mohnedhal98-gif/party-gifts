@@ -26,6 +26,8 @@ const GX = {
       try {
         const r = await fetch(config.ordersApi, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "reserved" }) }).then(x => x.json());
         if (r && r.ok && r.settings) Object.assign(config, r.settings); // switches set in the admin portal
+        // limits set in the admin portal: a venue never shows more than its limit (0 = hidden)
+        if (r && r.ok && r.limits) for (const v in r.limits) { const m = st.venues[v]; if (!m) continue; for (const id in r.limits[v]) m[id] = Math.min(m[id] || 0, r.limits[v][id]); }
         if (r && r.ok && r.venues) for (const v in r.venues) { const m = st.venues[v]; if (!m) continue; for (const id in r.venues[v]) m[id] = Math.max(0, (m[id] || 0) - r.venues[v][id]); }
       } catch (e) {}
     }

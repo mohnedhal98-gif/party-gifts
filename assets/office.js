@@ -3,8 +3,8 @@
   const $ = id => document.getElementById(id);
   const MODE = document.body.dataset.mode || "staff"; // "staff" or "admin"
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  let C, ALL;
-  try { ({ config: C, products: ALL } = await GX.load()); }
+  let C, ALL, STK;
+  try { ({ config: C, products: ALL, stock: STK } = await GX.load()); }
   catch (e) { $("app").innerHTML = '<div class="o-empty">Could not load. Please refresh.</div>'; return; }
   const byId = Object.fromEntries(ALL.map(p => [p.id, p]));
   const venueOf = id => C.venues.find(v => v.id === id) || { id, name: id, retail: id };
@@ -103,7 +103,7 @@
     $("app").innerHTML = `
       <div class="o-bar">
         ${role !== "admin" && mine.logo ? `<img class="o-vlogo" src="${esc(mine.logo)}" alt="">` : ""}<div class="o-title"><b>${role === "admin" ? "Admin portal" : esc(mine.retail || mine.name)}</b><span>${role === "admin" ? "All venues · Gemini X Toys" : "Back office · by Gemini X"}</span></div>
-        <div class="o-tools"><span class="o-upd" id="upd"></span><button class="tbtn" id="refresh">🔄 Refresh</button>${role === "admin" ? '<button class="tbtn" id="csv">⬇️ Export</button><button class="tbtn" id="rep">📊 Portal sales</button><button class="tbtn" id="setb">⚙️ Settings</button>' : ""}<button class="tbtn" id="logout">Log out</button></div>
+        <div class="o-tools"><span class="o-upd" id="upd"></span><button class="tbtn" id="refresh">🔄 Refresh</button>${role === "admin" ? '<button class="tbtn" id="csv">⬇️ Export</button><button class="tbtn" id="rep">📊 Portal sales</button><button class="tbtn" id="setb">⚙️ Settings</button><button class="tbtn" id="stkb">📦 Venue stock</button>' : ""}<button class="tbtn" id="logout">Log out</button></div>
       </div>
       ${role === "admin" ? '<div class="o-stats" id="stats"></div>' : ""}
       <div class="o-filters">
@@ -116,6 +116,7 @@
     $("logout").onclick = () => { sessionStorage.removeItem("gx-pin-" + MODE); pin = ""; showLogin(); };
     if ($("csv")) $("csv").onclick = exportCsv;
     if ($("setb")) $("setb").onclick = openSettings;
+    if ($("stkb")) $("stkb").onclick = openStock;
     if ($("rep")) $("rep").onclick = () => { setOn = false; repOn = !repOn; $("rep").textContent = repOn ? "← Back to orders" : "📊 Portal sales"; draw(); };
     if ($("vsel")) $("vsel").onchange = () => { vf = $("vsel").value; draw(); };
     $("search").oninput = () => { q = $("search").value.toLowerCase().trim(); draw(); };
@@ -148,6 +149,57 @@
     });
   }
   let setOn = false;
+
+  /* ---------- venue stock: hide a toy or lower its quantity per venue (saved in the orders script) ---------- */
+  let stkV = "", stkQ = "", stkData = null;
+  async function openStock() {
+    setOn = true;
+    $("list").innerHTML = `<div class="o-card" style="padding:16px"><b>Loading venue stock…</b></div>`;
+    try {
+      const j = await api({ action: "limits", pin });
+      const r = await api({ action: "reserved" });
+      stkData = { limits: j.limits || {}, reserved: r.venues || {} };
+    } catch (e) { $("list").innerHTML = `<div class="o-empty">⚠️ ${esc(e.message)}</div>`; return; }
+    if (!stkV) stkV = (C.venues[0] || {}).id;
+    drawStock();
+  }
+  function drawStock() {
+    const base = ((STK && STK.venues) || {})[stkV] || {}, lim = stkData.limits[stkV] || {}, res = stkData.reserved[stkV] || {};
+    const ql = stkQ.toLowerCase();
+    const ids = Object.keys(base).concat(Object.keys(lim).filter(id => !(id in base)))
+      .filter(id => byId[id] && (!ql || (byId[id].name + " " + (byId[id].code || "") + " " + (byId[id].barcode || "")).toLowerCase().includes(ql)))
+      .sort((a, b) => ((b in lim) - (a in lim)) || byId[a].name.localeCompare(byId[b].name));
+    const shown = ids.slice(0, 80);
+    $("list").innerHTML = `<div class="o-card" style="padding:16px">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:1.1em">📦 Venue stock</b>
+        <select class="in-f" id="stkVen" style="max-width:240px">${C.venues.map(v => `<option value="${v.id}" ${v.id === stkV ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select>
+        <input class="in-f" id="stkS" placeholder="Search name, code or barcode" value="${esc(stkQ)}" style="max-width:260px">
+        <button class="tbtn" id="stkClose" style="margin-left:auto">← Back to orders</button></div>
+      <p style="opacity:.7;margin:8px 0">Odoo = last stock update. Type a lower number in <b>Max</b> to show less, or press 🚫 to hide the toy at this venue. ✖ removes your limit. Limits stay until you remove them, also after the next stock update.</p>
+      <div style="overflow:auto"><table style="width:100%;border-collapse:collapse">
+        <tr style="text-align:left"><th>Toy</th><th style="text-align:right">Odoo</th><th style="text-align:right">Reserved</th><th>Max</th><th style="text-align:right">On menu</th><th></th></tr>
+        ${shown.map(id => { const p = byId[id], b = base[id] || 0, l = lim[id], rv = res[id] || 0, on = Math.max(0, Math.min(b, l == null ? b : l) - rv - (Number(C.safetyBuffer) || 0));
+          return `<tr style="border-top:1px solid rgba(128,128,128,.25)${l === 0 ? ";opacity:.55" : ""}">
+          <td>${esc(p.name)}<br><small style="opacity:.6">${esc(p.code || "")} ${esc(p.barcode || "")}</small></td>
+          <td style="text-align:right">${b}</td><td style="text-align:right">${rv}</td>
+          <td><input class="in-f" type="number" min="0" data-lim="${id}" value="${l == null ? "" : l}" placeholder="—" style="width:72px;padding:6px"></td>
+          <td style="text-align:right"><b>${l === 0 ? "Hidden" : on}</b></td>
+          <td style="white-space:nowrap"><button class="tbtn" data-hide="${id}" title="Hide at this venue">🚫</button>${l != null ? `<button class="tbtn" data-clr="${id}" title="Remove limit">✖</button>` : ""}</td></tr>`; }).join("")}
+      </table></div>
+      ${ids.length > shown.length ? `<p style="opacity:.7">Showing 80 of ${ids.length}. Search to find a toy.</p>` : ""}
+      ${!ids.length ? `<div class="o-empty">No toys found.</div>` : ""}</div>`;
+    $("stkVen").onchange = () => { stkV = $("stkVen").value; drawStock(); };
+    let tq; $("stkS").oninput = () => { clearTimeout(tq); tq = setTimeout(() => { stkQ = $("stkS").value.trim(); drawStock(); $("stkS").focus(); const v = $("stkS").value; $("stkS").setSelectionRange(v.length, v.length); }, 300); };
+    $("stkClose").onclick = () => { setOn = false; repOn = false; if ($("rep")) $("rep").textContent = "📊 Portal sales"; draw(); };
+    const save = async (id, max) => {
+      try { const j = await api({ action: "limits", pin, venue: stkV, id, max }); stkData.limits = j.limits || {}; toast(max == null ? "Limit removed ✓" : max === 0 ? "Hidden ✓" : "Saved ✓"); }
+      catch (e) { toast("⚠️ " + e.message); }
+      drawStock();
+    };
+    $("list").querySelectorAll("[data-lim]").forEach(el => el.onchange = () => { const v = el.value.trim(); save(el.dataset.lim, v === "" ? null : Math.max(0, parseInt(v, 10) || 0)); });
+    $("list").querySelectorAll("[data-hide]").forEach(el => el.onclick = () => save(el.dataset.hide, 0));
+    $("list").querySelectorAll("[data-clr]").forEach(el => el.onclick = () => save(el.dataset.clr, null));
+  }
 
   /* ---------- monthly portal sales (collected orders), to check against the venue's sales report ---------- */
   let repOn = false, repMonth = new Date().toISOString().slice(0, 7);
