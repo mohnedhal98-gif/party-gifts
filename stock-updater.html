@@ -125,10 +125,11 @@
       cQty = exact(["quantity", "on hand quantity", "qty", "الكمية"]) || keys.find(k => /quantity|qty|on hand/.test(norm(k)) && !/inventoried|reserved|^product\//.test(norm(k))),
       cBar = col(keys, ["barcode", "باركود"]), cRef = col(keys, ["internal reference", "reference", "default_code"]), cProd = col(keys, ["product", "المنتج"]);
     if (!cLoc || !cQty) { $("err").textContent = "⚠️ The file needs a Location column and a Quantity column. Columns found: " + keys.join(", "); return; }
-    const byBar = {}, byRef = {}, byName = {};
+    const byBar = {}, byRef = {}, byName = {}, papers = {};
+    const PAP = config.papers || [];
     products.forEach(p => { if (p.barcode) byBar[p.barcode] = p.id; if (p.code) byRef[norm(p.code)] = p.id; byName[norm(p.name)] = p.id; });
     const venues = {}, unmatched = {}, skipLoc = {};
-    config.venues.forEach(v => venues[v.id] = {});
+    config.venues.forEach(v => { venues[v.id] = {}; papers[v.id] = {}; });
     rows.forEach(r => {
       const loc = norm(r[cLoc]), qty = (parseFloat(String(r[cQty]).replace(/,/g, "")) || 0) - (cRes ? (parseFloat(String(r[cRes]).replace(/,/g, "")) || 0) : 0);
       const v = config.venues.find(v => (v.odoo || []).some(o => loc.startsWith(norm(o))));
@@ -136,15 +137,18 @@
       let prodTxt = String(r[cProd] || ""), ref = cRef ? r[cRef] : "";
       const m = prodTxt.match(/^\[([^\]]+)\]\s*(.*)$/); if (m) { ref = ref || m[1]; prodTxt = m[2]; }
       const bar = cBar ? String(r[cBar]).trim().replace(/\.0$/, "") : "";
+      const pap = PAP.find(p => (bar && p.barcode === bar) || (ref && norm(p.code) === norm(ref)));
+      if (pap) { papers[v.id][pap.id] = Math.max(0, (papers[v.id][pap.id] || 0) + Math.floor(qty)); return; }
       const id = byBar[bar] || byRef[norm(ref)] || byName[norm(prodTxt)];
       if (!id) { const k = prodTxt || ref || bar; unmatched[k] = (unmatched[k] || 0) + qty; return; }
       venues[v.id][id] = (venues[v.id][id] || 0) + qty;
     });
     for (const v in venues) for (const id in venues[v]) { venues[v][id] = Math.max(0, Math.floor(venues[v][id])); if (!venues[v][id]) delete venues[v][id]; }
     out = { updated: new Date().toISOString(), venues };
+    if (Object.values(papers).some(m => Object.keys(m).length)) out.papers = papers;
     $("result").classList.remove("hide");
     $("stats").innerHTML = config.venues.map(v => { const m = venues[v.id]; const toys = Object.keys(m).length, units = Object.values(m).reduce((a, b) => a + b, 0);
-      return `<div class="stat"><small>📍 ${v.name}</small><b>${toys}</b><small>toys on the menu · ${units} units</small>${toys ? "" : '<div class="bad">No stock found. Check the export.</div>'}</div>`; }).join("");
+      return `<div class="stat"><small>📍 ${v.name}</small><b>${toys}</b><small>toys on the menu · ${units} units</small><small>🎀 ${Object.values(papers[v.id]).filter(q => q > 0).length} wrapping papers</small>${toys ? "" : '<div class="bad">No stock found. Check the export.</div>'}</div>`; }).join("");
     const un = Object.entries(unmatched).filter(([, q]) => q > 0);
     $("unSum").textContent = `${un.length} products in the file are not on the gift menu (not toys, or new products). Tap to see.`;
     $("unTable").innerHTML = "<tr><th>Product</th><th>Qty</th></tr>" + un.map(([k, q]) => `<tr><td>${k.replace(/</g, "&lt;")}</td><td class="n">${q}</td></tr>`).join("");

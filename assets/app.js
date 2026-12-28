@@ -150,7 +150,7 @@
     for (const id in st.bag) { const a = avail(byId[id]); if (a <= 0) delete st.bag[id]; else if (st.bag[id] > a) st.bag[id] = a; }
     save(); $("venue").value = v; applyLang();
   }
-  $("venue").onchange = () => setVenue($("venue").value);
+  $("venue").onchange = () => { setVenue($("venue").value); if (fixPaper() && !$("t3").classList.contains("hide") && bagIds().length) { tab(2); toast(t("paperChanged")); } };
 
   if (party.date) {
     const target = new Date(party.date + "T" + (/^\d{1,2}:\d{2}$/.test(party.time) ? party.time.padStart(5, "0") : "16:00") + ":00");
@@ -480,19 +480,36 @@
     unicorn: { en: "Unicorns", ar: "يونيكورن", bg: "#C4B5FD", art: `<text x="2" y="14" font-size="12">🦄</text><circle cx="23" cy="23" r="2" fill="#fff"/>` },
     gold: { en: "Gold", ar: "ذهبي", bg: "#E9B10A", art: `<circle cx="8" cy="8" r="1.4" fill="#fff8"/><circle cx="22" cy="20" r="1.2" fill="#fff8"/><path d="M15 3l1 2 2 1-2 1-1 2-1-2-2-1 2-1z" fill="#fff"/>` }
   };
-  if (!PAPERS[st.paper]) st.paper = "confetti";
+  // real papers of each venue: "papers" in data/config.json, quantities in data/stock.json ("papers", written by the stock updater)
+  const DRAWN = Object.keys(PAPERS), REAL = C.papers || [];
+  REAL.forEach(p => PAPERS[p.id] = { en: p.en, ar: p.ar || p.en, img: p.image, tex: p.texture || p.image, barcode: p.barcode });
+  const paperKeys = () => {
+    const q = S.papers && S.papers[venue];
+    const k = REAL.filter(p => !venue || (q ? q[p.id] > 0 : (p.venues || []).includes(venue))).map(p => p.id);
+    return k.length ? k : DRAWN;
+  };
+  // the chosen paper must be one this venue has; returns true when it had to change
+  const fixPaper = () => { const k = paperKeys(); if (k.includes(st.paper)) return false; st.paper = k[0]; save(); return true; };
+  fixPaper();
   const RIBBONS = { "#FFC700": ["Yellow", "أصفر"], "#FF4F8B": ["Pink", "وردي"], "#38B6FF": ["Blue", "أزرق"], "#ffffff": ["White", "أبيض"], "#2BD67B": ["Green", "أخضر"], "#8B5CF6": ["Purple", "بنفسجي"] };
-  const pat = (k, id) => `<pattern id="${id}" width="30" height="30" patternUnits="userSpaceOnUse"><rect width="30" height="30" fill="${PAPERS[k].bg}"/>${PAPERS[k].art}</pattern>`;
+  const pat = (k, id, w = 60, x = 0, y = 0, tex) => PAPERS[k].img ? `<pattern id="${id}" x="${x}" y="${y}" width="${w}" height="${w}" patternUnits="userSpaceOnUse"><image href="${GX.esc(tex ? PAPERS[k].tex : PAPERS[k].img)}" width="${w}" height="${w}" preserveAspectRatio="xMidYMid slice"/></pattern>` : `<pattern id="${id}" width="30" height="30" patternUnits="userSpaceOnUse"><rect width="30" height="30" fill="${PAPERS[k].bg}"/>${PAPERS[k].art}</pattern>`;
   function drawWrap() {
-    $("papers").innerHTML = Object.keys(PAPERS).map(k => `<button class="paper ${st.paper === k ? "on" : ""}" data-p="${k}"><svg width="100%" height="100%"><defs>${pat(k, "pp-" + k)}</defs><rect width="100%" height="100%" fill="url(#pp-${k})"/></svg><span>${PAPERS[k][lang]}</span></button>`).join("");
+    fixPaper();
+    const real = !!PAPERS[st.paper].img;
+    $("papers").classList.toggle("real", real);
+    $("papers").innerHTML = paperKeys().map(k => PAPERS[k].img
+      ? `<button class="paper ${st.paper === k ? "on" : ""}" data-p="${k}"><img src="${GX.esc(PAPERS[k].img)}" alt=""><span>${GX.esc(PAPERS[k][lang])}</span></button>`
+      : `<button class="paper ${st.paper === k ? "on" : ""}" data-p="${k}"><svg width="100%" height="100%"><defs>${pat(k, "pp-" + k)}</defs><rect width="100%" height="100%" fill="url(#pp-${k})"/></svg><span>${PAPERS[k][lang]}</span></button>`).join("");
     $("ribbons").innerHTML = Object.keys(RIBBONS).map(c => `<button class="rib ${st.ribbon === c ? "on" : ""}" data-r="${c}" style="background:${c}" aria-label="${RIBBONS[c][0]}"></button>`).join("");
     $("card").value = st.card; drawPreview();
   }
   function drawPreview() {
     const r = st.ribbon, k = st.paper, to = ($("child").value || party.child || "").trim(), msg = (st.card || t("cardPh").split("!")[0] + "!").trim();
+    // real paper: show the styled photo; the drawn box is only needed for a ribbon or a name card
+    if (PAPERS[k].img && !RIB && !CARD) { $("preview").innerHTML = `<img class="pv-photo" src="${GX.esc(PAPERS[k].img)}" alt="${GX.esc(PAPERS[k][lang])}">`; return; }
     const lines = []; let line = "";
     msg.split(" ").forEach(w => { if ((line + " " + w).trim().length > 20) { lines.push(line.trim()); line = w; } else line += " " + w; }); lines.push(line.trim());
-    $("preview").innerHTML = `<svg viewBox="0 0 320 230" direction="ltr"><defs>${pat(k, "pv")}</defs>
+    $("preview").innerHTML = `<svg viewBox="0 0 320 230" direction="ltr"><defs>${pat(k, "pv", 190, 40, 45, true)}</defs>
       <ellipse cx="135" cy="214" rx="100" ry="10" fill="#1B153022"/>
       <rect x="40" y="96" width="190" height="116" rx="12" fill="url(#pv)" stroke="#1B1530" stroke-width="5"/>
       <rect x="40" y="70" width="190" height="34" rx="10" fill="url(#pv)" stroke="#1B1530" stroke-width="5"/>
@@ -529,6 +546,7 @@
     const ids = bagIds();
     if (!ids.length) return err(t("eGift"));
     if (!$("venue").value) return err(t("ePlace"));
+    if (fixPaper()) { tab(2); toast(t("paperChanged")); return; }
     if (!$("child").value.trim()) return err(t("eChild"));
     if (!$("pdate").value) return err(t("eDate"));
     const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -545,7 +563,7 @@
       try {
         const r = await fetch(C.ordersApi, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "create", order: {
           venue: tk.venue, customer: tk.from, whatsapp: phone, child: tk.child, partyDate: tk.date, partyTime: tk.time, payment: tk.pay,
-          items: tk.items, paper: (PAPERS[tk.paper] || {}).en || tk.paper, ribbon: RIB ? (RIBBONS[tk.ribbon] || [tk.ribbon])[0] : "", card: CARD ? tk.card : "", lang } }) });
+          items: tk.items, paper: PAPERS[tk.paper] ? PAPERS[tk.paper].en + (PAPERS[tk.paper].barcode ? " · " + PAPERS[tk.paper].barcode : "") : tk.paper, ribbon: RIB ? (RIBBONS[tk.ribbon] || [tk.ribbon])[0] : "", card: CARD ? tk.card : "", lang } }) });
         const j = await r.json();
         if (!j.ok) throw new Error(j.error || "error");
         tk.ref = j.ref;
@@ -583,8 +601,8 @@
         <div class="tk-info"><div class="tk-n" dir="ltr"><b>${n + 1}.</b> ${GX.esc(p.name)}</div>
           <div class="tk-m"><span class="tk-q">× ${q}</span><span>${GX.money(p.price * q, cur)}</span>${p.code ? `<span class="tk-c">Ref ${GX.esc(p.code)}</span>` : ""}</div>
           <div class="tk-bc" dir="ltr">${GX.barcode(p.barcode) || `<span class="meta">${t("noBarcode")}</span>`}</div></div></div>`; }).join("")}</div>
-      <div class="tk-wrap"><div class="tk-sw"><svg width="100%" height="100%"><defs>${pat(tk.paper, "tkp")}</defs><rect width="100%" height="100%" fill="url(#tkp)"/>${RIB ? `<rect x="42%" width="16%" height="100%" fill="${tk.ribbon}"/>` : ""}</svg></div>
-        <div><b>🎀 ${t("wrap")}:</b> ${PAPERS[tk.paper][lang]}${RIB ? " · " + (RIBBONS[tk.ribbon] || ["", ""])[lang === "ar" ? 1 : 0] : ""}${CARD ? `<br><b>💌 ${t("card")}:</b> ${tk.card ? "“" + GX.esc(tk.card) + "”" : t("cardPh").split("!")[0] + "!"}` : ""}</div></div>
+      <div class="tk-wrap"><div class="tk-sw"><svg width="100%" height="100%"><defs>${pat(PAPERS[tk.paper] ? tk.paper : "confetti", "tkp")}</defs><rect width="100%" height="100%" fill="url(#tkp)"/>${RIB ? `<rect x="42%" width="16%" height="100%" fill="${tk.ribbon}"/>` : ""}</svg></div>
+        <div><b>🎀 ${t("wrap")}:</b> ${PAPERS[tk.paper] ? GX.esc(PAPERS[tk.paper][lang]) + (PAPERS[tk.paper].barcode ? ` <span class="tk-c" dir="ltr">${PAPERS[tk.paper].barcode}</span>` : "") : ""}${RIB ? " · " + (RIBBONS[tk.ribbon] || ["", ""])[lang === "ar" ? 1 : 0] : ""}${CARD ? `<br><b>💌 ${t("card")}:</b> ${tk.card ? "“" + GX.esc(tk.card) + "”" : t("cardPh").split("!")[0] + "!"}` : ""}</div></div>
       <div class="tk-total"><span>${count} ${count > 1 ? t("items") : t("item")} · ${tk.pay ? (tk.pay === "link" ? t("payLinkTk") : t("payCashTk")) : t("payAtShop")}</span><span class="tk-right"><span class="tk-stamp">🎀 FREE<br>WRAP</span><b>${GX.money(total, cur)}</b></span></div>
       <div class="hero-ctas" style="justify-content:center">${tk.phone ? "" : `<button class="cta" id="tkEdit">${t("edit")}</button>`}<button class="cta ink" id="tkNew">${t("done")}</button></div>
       <p class="tk-hint" style="text-align:center;margin-top:10px">${t("tip")}</p></div>`);

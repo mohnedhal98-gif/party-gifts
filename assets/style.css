@@ -467,3 +467,9 @@ body.ready .hero .kicker{transform:rotate(-2deg)}
 .tk-all>b{display:block;margin-bottom:6px;font-family:var(--fd)}
 .tk-all>div{display:flex;gap:6px;flex-wrap:wrap}
 .tk-all .pill small{display:block;font-size:11px;opacity:.7;font-weight:700}
+
+/* real wrapping papers */
+.papers.real{grid-template-columns:repeat(3,1fr)}
+.paper img{width:100%;height:100%;object-fit:cover;display:block}
+.papers.real .paper span{line-height:1.15;padding:2px 3px}
+.pv-photo{width:100%;aspect-ratio:1;object-fit:cover;display:block;border-radius:14px}

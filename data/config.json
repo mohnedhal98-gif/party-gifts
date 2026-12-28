@@ -41,5 +41,85 @@
   "logoLight": "images/logo-light.png",
   "ordersApi": "https://script.google.com/macros/s/AKfycbyZXDumUPLwh6lCYw8ydZknDYLFh37UJRUU7qa0tN-aGduA_LWGn305mppIXQcw9LWL3Q/exec",
   "wrapRibbon": false,
-  "wrapCard": false
+  "wrapCard": false,
+  "papers": [
+    {
+      "id": "W-cakes",
+      "code": "WRAP-WHITE-CAKES",
+      "barcode": "6589736953261",
+      "en": "Pink Cakes",
+      "ar": "كيك وردي",
+      "image": "images/w/cakes.webp",
+      "venues": [
+        "mgp",
+        "kdz"
+      ],
+      "texture": "images/w/cakes-paper.webp"
+    },
+    {
+      "id": "W-letters",
+      "code": "WRAP-WHITE-LETTERS",
+      "barcode": "2900000000155",
+      "en": "Love Letters",
+      "ar": "رسائل حب",
+      "image": "images/w/letters.webp",
+      "venues": [
+        "mgp",
+        "kdz"
+      ],
+      "texture": "images/w/letters-paper.webp"
+    },
+    {
+      "id": "W-greycake",
+      "code": "WRAP-GREY-GOLD-CAKE",
+      "barcode": "2900000000223",
+      "en": "Grey & Gold Cake",
+      "ar": "كيك رمادي وذهبي",
+      "image": "images/w/greycake.webp",
+      "venues": [
+        "mgp",
+        "kdz"
+      ],
+      "texture": "images/w/greycake-paper.webp"
+    },
+    {
+      "id": "W-bluegold",
+      "code": "WRAP-BLUE-GOLD-LINES",
+      "barcode": "6589736953292",
+      "en": "Blue & Gold",
+      "ar": "أزرق وذهبي",
+      "image": "images/w/bluegold.webp",
+      "venues": [
+        "mgp",
+        "kdz"
+      ],
+      "texture": "images/w/bluegold-paper.webp"
+    },
+    {
+      "id": "W-silver",
+      "code": "WRAP-SILVER-PINK-HEARTS",
+      "barcode": "6589736953353",
+      "en": "Silver Hearts",
+      "ar": "قلوب فضية",
+      "image": "images/w/silver.webp",
+      "venues": [
+        "mgp",
+        "kdz"
+      ],
+      "texture": "images/w/silver-paper.webp"
+    },
+    {
+      "id": "W-amfootball",
+      "code": "WRAP-WHITE-AMFOOTBALL",
+      "barcode": "2900000000322",
+      "en": "American Football",
+      "ar": "كرة قدم أمريكية",
+      "image": "images/w/amfootball.webp",
+      "venues": [
+        "mgp",
+        "kdz"
+      ],
+      "texture": "images/w/amfootball-paper.webp"
+    }
+  ]
 }
